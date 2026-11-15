@@ -39,7 +39,7 @@ sites:
         # régénérée régulièrement côté serveur ; on force le rechargement
         # périodique côté client via refresh_seconds (contournement du cache).
         type: image
-        url: "https://astromaroc.com/wp-content/themes/astroaziz/allsky/live.php?t=1794778922783"
+        url: "https://astromaroc.com/wp-content/themes/astroaziz/allsky/live.php"
         refresh_seconds: 60
       - name: "Astrosurf (R. Rinner)"
         # Caméra allsky de Rémi Rinner (astrosurf.com), superbe rendu de la
