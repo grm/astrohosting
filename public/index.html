@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Astrohosting — Suivi astro multi-sites</title>
-<link rel="stylesheet" href="styles.css?v=20261016" />
+<link rel="stylesheet" href="styles.css?v=20261211" />
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🔭</text></svg>" />
 </head>
 <body>
@@ -42,22 +42,46 @@
           </div>
         </header>
 
-        <div id="sun-times" class="sun-times">
-          <div class="sun-time-item">
-            <span class="sun-time-icon">🌅</span>
-            <div class="sun-time-text">
-              <strong id="sun-times-local-label">Lever / coucher (heure du site)</strong>
-              <span id="sun-times-local">—</span>
-            </div>
+        <section id="sun-times" class="panel sun-panel">
+          <div class="sun-panel-head">
+            <h3>Lever, coucher et nuits</h3>
+            <span id="sun-times-when" class="sun-times-when"></span>
           </div>
-          <div class="sun-time-item">
-            <span class="sun-time-icon">🕐</span>
-            <div class="sun-time-text">
-              <strong id="sun-times-browser-label">Lever / coucher (votre heure)</strong>
-              <span id="sun-times-browser">—</span>
-            </div>
+          <div class="table-scroll">
+            <table class="sun-table">
+              <thead>
+                <tr>
+                  <th></th>
+                  <th id="sun-times-local-label">Heure du site</th>
+                  <th id="sun-times-browser-label">Votre heure</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row">Coucher du soleil</th>
+                  <td id="sunset-local">—</td>
+                  <td id="sunset-browser">—</td>
+                </tr>
+                <tr>
+                  <th scope="row">Nuit nautique <span class="sun-angle">Soleil sous −12°</span></th>
+                  <td id="nautical-local">—</td>
+                  <td id="nautical-browser">—</td>
+                </tr>
+                <tr>
+                  <th scope="row">Nuit astronomique <span class="sun-angle">Soleil sous −18°</span></th>
+                  <td id="astro-night-local">—</td>
+                  <td id="astro-night-browser">—</td>
+                </tr>
+                <tr>
+                  <th scope="row">Lever du soleil</th>
+                  <td id="sunrise-local">—</td>
+                  <td id="sunrise-browser">—</td>
+                </tr>
+              </tbody>
+            </table>
           </div>
-        </div>
+          <p class="source-note">La nuit nautique va du passage du Soleil sous −12° le soir à son retour au-dessus le matin ; la nuit astronomique, sous −18°. Calcul local, à environ une minute près, sur l'horizon théorique (le relief n'est pas pris en compte).</p>
+        </section>
 
         <section class="panels">
           <div class="panel panel-weather">
@@ -158,6 +182,6 @@
 
   <script src="https://cdn.jsdelivr.net/npm/js-yaml@4/dist/js-yaml.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js" defer></script>
-  <script src="app.js?v=20261016" defer></script>
+  <script src="app.js?v=20261211" defer></script>
 </body>
 </html>

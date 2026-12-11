@@ -175,47 +175,76 @@ body {
   white-space: nowrap;
 }
 
-.sun-times {
-  display: flex;
-  gap: 16px;
-  flex-wrap: wrap;
+.site-item .nights {
+  margin-top: 6px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text);
+}
+
+.sun-panel {
   margin-bottom: 20px;
 }
 
-.sun-time-item {
+.sun-panel-head {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  background: var(--bg-panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 10px 16px;
-  flex: 1;
-  min-width: 220px;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
 }
 
-.sun-time-icon {
-  font-size: 22px;
+.sun-panel .sun-panel-head h3 {
+  margin: 0;
 }
 
-.sun-time-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+.sun-times-when {
+  font-size: 12px;
+  color: var(--accent);
+  font-weight: 600;
 }
 
-.sun-time-text strong {
+.sun-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  margin-top: 12px;
+}
+
+.sun-table th,
+.sun-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.sun-table thead th {
+  color: var(--text-dim);
   font-size: 11px;
+  font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.03em;
-  color: var(--text-dim);
-  font-weight: 600;
 }
 
-.sun-time-text span {
-  font-size: 15px;
+.sun-table tbody th {
   font-weight: 600;
-  color: var(--text);
+  width: 34%;
+}
+
+.sun-angle {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-dim);
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.sun-missing {
+  color: var(--text-dim);
+  font-weight: 500;
 }
 
 .panels {

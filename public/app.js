@@ -1,6 +1,8 @@
 /* Astrohosting — logique frontend, 100% statique (aucun backend applicatif).
  *
  * - Les sites sont définis dans sites.yaml (chargé et parsé ici avec js-yaml).
+ * - Lever, coucher, nuit nautique et nuit astronomique sont calculés dans le
+ *   navigateur à partir des coordonnées de chaque site.
  * - Les prévisions détaillées (nuages par altitude, vent, humidité) viennent
  *   d'Open-Meteo, qui autorise les appels directs depuis le navigateur (CORS).
  * - Le seeing / la transparence atmosphérique viennent du graphique officiel
@@ -43,14 +45,21 @@ const els = {
   instrumentContainer: document.getElementById("instrument-container"),
   cameraTabs: document.getElementById("camera-tabs"),
   cameraContainer: document.getElementById("camera-container"),
+  sunTimesWhen: document.getElementById("sun-times-when"),
   sunTimesLocalLabel: document.getElementById("sun-times-local-label"),
-  sunTimesLocal: document.getElementById("sun-times-local"),
   sunTimesBrowserLabel: document.getElementById("sun-times-browser-label"),
-  sunTimesBrowser: document.getElementById("sun-times-browser"),
+  sunsetLocal: document.getElementById("sunset-local"),
+  sunsetBrowser: document.getElementById("sunset-browser"),
+  nauticalLocal: document.getElementById("nautical-local"),
+  nauticalBrowser: document.getElementById("nautical-browser"),
+  astroNightLocal: document.getElementById("astro-night-local"),
+  astroNightBrowser: document.getElementById("astro-night-browser"),
+  sunriseLocal: document.getElementById("sunrise-local"),
+  sunriseBrowser: document.getElementById("sunrise-browser"),
 };
 
 const BROWSER_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
-els.sunTimesBrowserLabel.textContent = `Lever / coucher (votre heure – ${BROWSER_TIMEZONE})`;
+els.sunTimesBrowserLabel.textContent = `Votre heure (${BROWSER_TIMEZONE})`;
 
 init();
 
@@ -87,6 +96,7 @@ function renderSiteList() {
       <div class="coords">${formatCoords(site)}${
       site.elevation_m != null ? ` · ${site.elevation_m} m` : ""
     }</div>
+      ${sidebarNightSummary(site)}
     `;
     li.addEventListener("click", () => selectSite(site.id));
     els.siteList.appendChild(li);
@@ -112,11 +122,7 @@ function selectSite(siteId) {
   els.siteNotes.textContent = site.notes ? site.notes.trim() : "";
   els.lastUpdated.textContent = "";
 
-  els.sunTimesLocalLabel.textContent = `Lever / coucher (heure du site${
-    site.timezone ? ` – ${site.timezone}` : ""
-  })`;
-  els.sunTimesLocal.textContent = "…";
-  els.sunTimesBrowser.textContent = "…";
+  renderSunSchedule(site);
 
   renderCloudMap(site);
   renderSatelliteMap(site);
@@ -204,7 +210,6 @@ async function loadWeather(site) {
     longitude: site.lon,
     hourly:
       "cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,relative_humidity_2m,wind_speed_10m,temperature_2m,precipitation_probability",
-    daily: "sunrise,sunset",
     timezone: "auto",
     forecast_days: "3",
     // Unités internationales explicites (le défaut d'Open-Meteo est déjà
@@ -220,7 +225,6 @@ async function loadWeather(site) {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     renderWeatherTable(data);
-    renderSunTimes(data);
     els.lastUpdated.textContent = `Mis à jour à ${new Date().toLocaleTimeString(
       "fr-FR"
     )}`;
@@ -230,48 +234,197 @@ async function loadWeather(site) {
     els.weatherStatus.textContent = `Erreur de chargement des prévisions : ${String(
       err.message || err
     )}`;
-    els.sunTimesLocal.textContent = "Indisponible";
-    els.sunTimesBrowser.textContent = "Indisponible";
   }
 }
 
-/* ---------------- Lever / coucher du soleil ---------------- */
+/* ---------------- Lever, coucher, nuits nautique et astronomique ----------------
+ * Formules simplifiées de Jean Meeus, dans la mise en œuvre de SunCalc
+ * (Vladimir Agafonkin, licence BSD). Précision d'environ une minute.
+ * Altitudes : −0,833° lever/coucher, −12° nuit nautique, −18° nuit astronomique.
+ */
 
-function renderSunTimes(data) {
-  const daily = data.daily;
-  if (!daily || !daily.sunrise?.length || !daily.sunset?.length) {
-    els.sunTimesLocal.textContent = "Indisponible";
-    els.sunTimesBrowser.textContent = "Indisponible";
+const SUN_RAD = Math.PI / 180;
+const SUN_DAY_MS = 1000 * 60 * 60 * 24;
+const SUN_J1970 = 2440588;
+const SUN_J2000 = 2451545;
+const SUN_OBLIQUITY = SUN_RAD * 23.4397;
+const SUN_J0 = 0.0009;
+const SUN_ANGLES = [
+  [-0.833, "sunrise", "sunset"],
+  [-12, "nauticalDawn", "nauticalDusk"],
+  [-18, "astroDawn", "astroDusk"],
+];
+
+function sunDeclination(eclipticLon) {
+  return Math.asin(Math.sin(SUN_OBLIQUITY) * Math.sin(eclipticLon));
+}
+
+function sunEclipticLongitude(anomaly) {
+  const center =
+    SUN_RAD *
+    (1.9148 * Math.sin(anomaly) +
+      0.02 * Math.sin(2 * anomaly) +
+      0.0003 * Math.sin(3 * anomaly));
+  return anomaly + center + SUN_RAD * 102.9372 + Math.PI;
+}
+
+function sunHourAngle(altitude, latitude, declination) {
+  const cosH =
+    (Math.sin(altitude) - Math.sin(latitude) * Math.sin(declination)) /
+    (Math.cos(latitude) * Math.cos(declination));
+  if (cosH < -1 || cosH > 1) return null;
+  return Math.acos(cosH);
+}
+
+function sunTimes(date, lat, lon) {
+  const lw = SUN_RAD * -lon;
+  const phi = SUN_RAD * lat;
+  const days = date.valueOf() / SUN_DAY_MS - 0.5 + SUN_J1970 - SUN_J2000;
+  const cycle = Math.round(days - SUN_J0 - lw / (2 * Math.PI));
+  const noonApprox = SUN_J0 + lw / (2 * Math.PI) + cycle;
+  const anomaly = SUN_RAD * (357.5291 + 0.98560028 * noonApprox);
+  const eclipticLon = sunEclipticLongitude(anomaly);
+  const declination = sunDeclination(eclipticLon);
+  const transit = (ds) =>
+    SUN_J2000 + ds + 0.0053 * Math.sin(anomaly) - 0.0069 * Math.sin(2 * eclipticLon);
+  const noon = transit(noonApprox);
+  const fromJulian = (j) => new Date((j + 0.5 - SUN_J1970) * SUN_DAY_MS);
+  const result = {};
+
+  for (const [angle, riseName, setName] of SUN_ANGLES) {
+    const hourAngle = sunHourAngle(angle * SUN_RAD, phi, declination);
+    if (hourAngle == null) {
+      result[riseName] = null;
+      result[setName] = null;
+      continue;
+    }
+    const setJ = transit(SUN_J0 + (hourAngle + lw) / (2 * Math.PI) + cycle);
+    result[riseName] = fromJulian(noon - (setJ - noon));
+    result[setName] = fromJulian(setJ);
+  }
+  return result;
+}
+
+// Nuit qui contient `now`, sinon la prochaine (coucher → lever suivant).
+function observingNight(lat, lon, now = new Date()) {
+  const days = [];
+  for (let delta = -1; delta <= 2; delta++) {
+    const ref = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + delta, 12)
+    );
+    days.push(sunTimes(ref, lat, lon));
+  }
+
+  const nights = [];
+  for (let i = 0; i < days.length - 1; i++) {
+    const evening = days[i];
+    const morning = days[i + 1];
+    if (!evening.sunset || !morning.sunrise || evening.sunset >= morning.sunrise) continue;
+    nights.push({
+      sunset: evening.sunset,
+      sunrise: morning.sunrise,
+      nauticalStart: evening.nauticalDusk,
+      nauticalEnd: morning.nauticalDawn,
+      astroStart: evening.astroDusk,
+      astroEnd: morning.astroDawn,
+    });
+  }
+
+  const current = nights.find((night) => now >= night.sunset && now < night.sunrise);
+  if (current) return { ...current, ongoing: true };
+  const upcoming = nights.find((night) => night.sunset > now);
+  if (upcoming) return { ...upcoming, ongoing: false };
+  return null;
+}
+
+function formatDayTime(date, timeZone) {
+  return date.toLocaleString("fr-FR", {
+    timeZone,
+    weekday: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function formatClock(date, timeZone) {
+  return date.toLocaleTimeString("fr-FR", {
+    timeZone,
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function formatSunRange(start, end, timeZone, withDay) {
+  if (!start || !end || !(start < end)) return null;
+  const fmt = withDay ? formatDayTime : formatClock;
+  return `${fmt(start, timeZone)} → ${fmt(end, timeZone)}`;
+}
+
+function setSunCell(el, text) {
+  if (text) {
+    el.textContent = text;
+    el.classList.remove("sun-missing");
+  } else {
+    el.textContent = "aucune";
+    el.classList.add("sun-missing");
+  }
+}
+
+function renderSunSchedule(site) {
+  const siteZone = site.timezone || BROWSER_TIMEZONE;
+  els.sunTimesLocalLabel.textContent = `Heure du site (${siteZone})`;
+  const night = observingNight(site.lat, site.lon);
+
+  if (!night) {
+    els.sunTimesWhen.textContent = "";
+    for (const el of [
+      els.sunsetLocal,
+      els.sunsetBrowser,
+      els.nauticalLocal,
+      els.nauticalBrowser,
+      els.astroNightLocal,
+      els.astroNightBrowser,
+      els.sunriseLocal,
+      els.sunriseBrowser,
+    ]) {
+      setSunCell(el, null);
+    }
     return;
   }
 
-  // Open-Meteo (avec timezone=auto) renvoie des heures "murales" locales au
-  // site, sans indicatif de fuseau (ex: "2026-08-05T06:32"). On les affiche
-  // telles quelles pour la colonne "heure du site", et on les convertit en
-  // un instant UTC réel (via utc_offset_seconds) pour les reformater dans le
-  // fuseau horaire du navigateur de l'utilisateur.
-  const utcOffsetSeconds = data.utc_offset_seconds || 0;
-  const sunriseLocalStr = daily.sunrise[0];
-  const sunsetLocalStr = daily.sunset[0];
-
-  els.sunTimesLocal.textContent = `${extractTime(sunriseLocalStr)} → ${extractTime(sunsetLocalStr)}`;
-
-  const sunriseUtc = localWallTimeToDate(sunriseLocalStr, utcOffsetSeconds);
-  const sunsetUtc = localWallTimeToDate(sunsetLocalStr, utcOffsetSeconds);
-  els.sunTimesBrowser.textContent = `${formatTimeOnly(sunriseUtc)} → ${formatTimeOnly(sunsetUtc)}`;
+  els.sunTimesWhen.textContent = night.ongoing ? "Nuit en cours" : "Prochaine nuit";
+  setSunCell(els.sunsetLocal, formatDayTime(night.sunset, siteZone));
+  setSunCell(els.sunsetBrowser, formatDayTime(night.sunset, BROWSER_TIMEZONE));
+  setSunCell(els.sunriseLocal, formatDayTime(night.sunrise, siteZone));
+  setSunCell(els.sunriseBrowser, formatDayTime(night.sunrise, BROWSER_TIMEZONE));
+  setSunCell(
+    els.nauticalLocal,
+    formatSunRange(night.nauticalStart, night.nauticalEnd, siteZone, true)
+  );
+  setSunCell(
+    els.nauticalBrowser,
+    formatSunRange(night.nauticalStart, night.nauticalEnd, BROWSER_TIMEZONE, true)
+  );
+  setSunCell(
+    els.astroNightLocal,
+    formatSunRange(night.astroStart, night.astroEnd, siteZone, true)
+  );
+  setSunCell(
+    els.astroNightBrowser,
+    formatSunRange(night.astroStart, night.astroEnd, BROWSER_TIMEZONE, true)
+  );
 }
 
-function extractTime(isoLocalString) {
-  return isoLocalString.split("T")[1] || isoLocalString;
-}
-
-function localWallTimeToDate(isoLocalString, utcOffsetSeconds) {
-  const pretendUtcMs = Date.parse(`${isoLocalString}Z`);
-  return new Date(pretendUtcMs - utcOffsetSeconds * 1000);
-}
-
-function formatTimeOnly(date) {
-  return date.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+function sidebarNightSummary(site) {
+  const zone = site.timezone || BROWSER_TIMEZONE;
+  const night = observingNight(site.lat, site.lon);
+  if (!night) return `<div class="nights">Horaires indisponibles</div>`;
+  const nautical = formatSunRange(night.nauticalStart, night.nauticalEnd, zone, false);
+  const astronomical = formatSunRange(night.astroStart, night.astroEnd, zone, false);
+  return `<div class="nights">Coucher ${formatClock(night.sunset, zone)} · Lever ${formatClock(
+    night.sunrise,
+    zone
+  )}<br>Naut. ${nautical || "aucune"} · Astro ${astronomical || "aucune"}</div>`;
 }
 
 function renderWeatherTable(data) {
